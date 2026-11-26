@@ -1,0 +1,1268 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no" />
+<title>Super Aventura 3D</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #0b1120; font-family: system-ui, -apple-system, sans-serif; touch-action: none; color: #f8fafc; }
+  #canvas-wrap { position: fixed; inset: 0; }
+
+  /* HUD Minimalista */
+  #hud-top-left {
+    position: fixed; top: 12px; left: 12px; z-index: 25;
+    display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
+  }
+  .hud-chip {
+    padding: 6px 11px; border-radius: 999px;
+    background: rgba(15, 23, 42, 0.72); border: 1px solid rgba(255,255,255,0.18);
+    font-size: 12px; font-weight: 800; backdrop-filter: blur(8px);
+    display: flex; align-items: center; gap: 5px;
+  }
+  #cam-btn { cursor: pointer; }
+
+  #gear-btn {
+    position: fixed; top: 12px; right: 12px; z-index: 30;
+    width: 44px; height: 44px; border-radius: 50%;
+    border: 1px solid rgba(255,255,255,0.22);
+    background: rgba(15,23,42,0.74); color: #f8fafc;
+    font-size: 20px; display: flex; align-items: center; justify-content: center;
+    backdrop-filter: blur(8px); cursor: pointer;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.35);
+  }
+
+  /* Barra de Vida do Chefão (só aparece na Arena do Chefão) */
+  #boss-hud {
+    position: fixed; top: 56px; left: 50%; transform: translateX(-50%);
+    z-index: 26; width: min(360px, 76vw); display: none;
+    background: rgba(15,23,42,0.82); border: 1px solid rgba(239,68,68,0.45);
+    border-radius: 14px; padding: 8px 12px; backdrop-filter: blur(8px);
+  }
+  #boss-hud.show { display: block; }
+  #boss-name { font-size: 12px; font-weight: 800; color: #fca5a5; display: flex; justify-content: space-between; margin-bottom: 5px; }
+  .boss-bar-bg { width: 100%; height: 10px; border-radius: 999px; background: rgba(255,255,255,0.12); overflow: hidden; }
+  #boss-bar-fill { width: 100%; height: 100%; background: linear-gradient(90deg, #dc2626, #f97316); transition: width 0.2s; }
+
+  #toast {
+    position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%);
+    z-index: 60; padding: 8px 16px; border-radius: 999px;
+    background: rgba(15,23,42,0.92); color: #f8fafc; font-size: 12px; font-weight: 700;
+    border: 1px solid rgba(56,189,248,0.4); opacity: 0; pointer-events: none;
+    transition: opacity 0.25s; max-width: 75vw; text-align: center;
+  }
+  #toast.show { opacity: 1; }
+
+  /* Analógico 360° à esquerda */
+  #joy-zone {
+    position: fixed; left: 20px; bottom: 20px; z-index: 20;
+    width: 122px; height: 122px; border-radius: 50%;
+    background: rgba(255,255,255,0.08);
+    border: 1.5px solid rgba(255,255,255,0.22);
+    backdrop-filter: blur(4px);
+  }
+  #joy-knob {
+    position: absolute; left: 50%; top: 50%;
+    width: 46px; height: 46px; margin-left: -23px; margin-top: -23px;
+    border-radius: 50%; background: rgba(248,250,252,0.82);
+    box-shadow: 0 4px 14px rgba(0,0,0,0.4);
+  }
+
+  /* Controles estilo Super Bear à direita */
+  #right-controls {
+    position: fixed; right: 20px; bottom: 20px; z-index: 20;
+    display: flex; align-items: flex-end; gap: 10px;
+  }
+  .action-btn {
+    width: 62px; height: 62px; border-radius: 50%;
+    border: 2px solid rgba(255,255,255,0.3);
+    background: rgba(15,23,42,0.74); color: #fff;
+    font-size: 11px; font-weight: 800; backdrop-filter: blur(6px);
+    cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    line-height: 1.1;
+  }
+  .action-btn:active { transform: scale(0.91); }
+  .action-btn.jump { width: 70px; height: 70px; background: rgba(2,132,199,0.82); border-color: #38bdf8; }
+  .action-btn.dive { background: rgba(234,88,12,0.82); border-color: #fb923c; }
+  .action-btn.run.active { background: rgba(16,185,129,0.88); border-color: #34d399; }
+
+  /* Drawer da Engrenagem */
+  #drawer {
+    position: fixed; top: 0; right: 0; bottom: 0; width: 350px; max-width: 92vw;
+    z-index: 50; background: rgba(11,17,32,0.97); color: #f1f5f9;
+    border-left: 1px solid rgba(255,255,255,0.12);
+    display: flex; flex-direction: column;
+    transform: translateX(105%); transition: transform 0.24s ease;
+    touch-action: auto;
+  }
+  #drawer.open { transform: translateX(0); }
+  .d-head {
+    padding: 12px 14px; border-bottom: 1px solid rgba(255,255,255,0.08);
+    display: flex; justify-content: space-between; align-items: center;
+  }
+  .d-head h3 { font-size: 14px; font-weight: 800; }
+  .close-x { background: none; border: none; color: #94a3b8; font-size: 20px; padding: 2px 8px; cursor: pointer; }
+
+  .tabs { display: flex; border-bottom: 1px solid rgba(255,255,255,0.08); background: rgba(15,23,42,0.7); }
+  .tab-btn {
+    flex: 1; padding: 9px 4px; background: none; border: none; color: #94a3b8;
+    font-size: 11px; font-weight: 700; cursor: pointer; border-bottom: 2px solid transparent;
+  }
+  .tab-btn.active { color: #38bdf8; border-bottom-color: #38bdf8; }
+  .tab-body { flex: 1; overflow-y: auto; padding: 13px; }
+  .tab-panel { display: none; }
+  .tab-panel.active { display: block; }
+
+  .sec { margin-bottom: 14px; padding-bottom: 12px; border-bottom: 1px solid rgba(255,255,255,0.08); }
+  .sec label { display: block; font-size: 10px; color: #94a3b8; text-transform: uppercase; letter-spacing: 0.6px; margin-bottom: 6px; }
+  .btn-main {
+    width: 100%; padding: 10px; border: none; border-radius: 10px;
+    background: linear-gradient(135deg, #0284c7, #2563eb); color: #fff;
+    font-weight: 800; font-size: 12px; cursor: pointer; margin-bottom: 7px;
+  }
+  .btn-boss { background: linear-gradient(135deg, #dc2626, #ea580c); }
+  .btn-npc  { background: linear-gradient(135deg, #059669, #10b981); }
+  .btn-sec {
+    width: 100%; padding: 9px; border: 1px solid rgba(255,255,255,0.18); border-radius: 10px;
+    background: #1e293b; color: #e2e8f0; font-weight: 700; font-size: 12px; cursor: pointer; margin-bottom: 7px;
+  }
+  select {
+    width: 100%; padding: 8px 10px; border-radius: 8px;
+    background: #1e293b; color: #f8fafc; border: 1px solid rgba(255,255,255,0.14);
+    margin-bottom: 8px; font-size: 12px;
+  }
+  .item-card {
+    background: rgba(30,41,59,0.65); border: 1px solid rgba(255,255,255,0.1);
+    border-radius: 10px; padding: 8px 10px; margin-bottom: 7px;
+    display: flex; justify-content: space-between; align-items: center; gap: 6px;
+  }
+  .item-card span { font-size: 12px; font-weight: 700; word-break: break-word; }
+  .mini-btns { display: flex; gap: 5px; flex-shrink: 0; }
+  .mini-btn {
+    padding: 5px 8px; border-radius: 7px; border: 1px solid rgba(255,255,255,0.16);
+    background: #0f172a; color: #e2e8f0; font-size: 11px; font-weight: 700; cursor: pointer;
+  }
+  .mini-btn.del { color: #fca5a5; border-color: rgba(239,68,68,0.4); }
+  .row-check { display: flex; align-items: center; justify-content: space-between; font-size: 12px; margin: 6px 0; }
+</style>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+</head>
+<body>
+<div id="canvas-wrap"></div>
+
+<div id="hud-top-left">
+  <div class="hud-chip" id="hud-hp">❤️❤️❤️</div>
+  <div class="hud-chip" id="hud-coins">🪙 0</div>
+  <div class="hud-chip" id="hud-stage">🏡 Vila Central</div>
+  <button class="hud-chip" id="cam-btn">🎥 3ª Pessoa</button>
+</div>
+
+<button id="gear-btn" title="Configurações e Personagens">⚙️</button>
+
+<div id="boss-hud">
+  <div id="boss-name"><span id="boss-title">👹 Chefão</span><span id="boss-hp-txt">100%</span></div>
+  <div class="boss-bar-bg"><div id="boss-bar-fill"></div></div>
+</div>
+
+<div id="toast">Bem-vindo!</div>
+
+<div id="joy-zone"><div id="joy-knob"></div></div>
+
+<div id="right-controls">
+  <button class="action-btn run" id="btn-run">CORRER</button>
+  <button class="action-btn dive" id="btn-dive">ATAQUE<br/>QUEDA</button>
+  <button class="action-btn jump" id="btn-jump">PULAR<br/>x2</button>
+</div>
+
+<aside id="drawer">
+  <div class="d-head">
+    <h3 id="drawer-title">Super Aventura 3D</h3>
+    <button class="close-x" id="btn-close-drawer">✕</button>
+  </div>
+  <div class="tabs">
+    <button class="tab-btn active" data-tab="tab-play">🎮 Jogáveis</button>
+    <button class="tab-btn" data-tab="tab-boss">👹 Chefões</button>
+    <button class="tab-btn" data-tab="tab-npc">🧍 Fases</button>
+    <button class="tab-btn" data-tab="tab-map">🗺️ Mapa</button>
+  </div>
+  <div class="tab-body">
+    <!-- ABA 1: PERSONAGENS JOGÁVEIS -->
+    <div class="tab-panel active" id="tab-play">
+      <div class="sec">
+        <label>Importar da Pasta Download (.GLB, .FBX ou .ZIP)</label>
+        <button class="btn-main" id="btn-add-playable">📥 Adicionar Personagem Jogável</button>
+        <button class="btn-sec" id="btn-add-anim-playable">🏃 Adicionar Movimento (.FBX) ao Atual</button>
+      </div>
+      <div class="sec">
+        <label>Personagens Jogáveis Salvos</label>
+        <div id="list-playable"></div>
+      </div>
+      <div class="sec">
+        <label>Ajustes de Animação</label>
+        <div class="row-check">
+          <span>Corrigir braços esticados (Mixamo)</span>
+          <input type="checkbox" id="chk-fixlimbs" checked />
+        </div>
+        <div class="row-check">
+          <span>Travar eixo (In-Place forçado)</span>
+          <input type="checkbox" id="chk-inplace" checked />
+        </div>
+      </div>
+    </div>
+
+    <!-- ABA 2: CHEFÕES / DESAFIOS -->
+    <div class="tab-panel" id="tab-boss">
+      <div class="sec">
+        <label>Importar Chefão da Pasta Download</label>
+        <button class="btn-main btn-boss" id="btn-add-boss">📥 Adicionar Novo Chefão (.GLB/.FBX/.ZIP)</button>
+        <button class="btn-sec" id="btn-go-boss">⚔️ Ir para a Arena do Chefão</button>
+      </div>
+      <div class="sec">
+        <label>Chefões Disponíveis (toque para ativar na Arena)</label>
+        <div id="list-boss"></div>
+      </div>
+    </div>
+
+    <!-- ABA 3: PERSONAGENS COMUNS / NPCs E INIMIGOS DAS FASES -->
+    <div class="tab-panel" id="tab-npc">
+      <div class="sec">
+        <label>Importar Personagem de Fase da Pasta Download</label>
+        <button class="btn-main btn-npc" id="btn-add-npc">📥 Adicionar Personagem Comum (.GLB/.FBX/.ZIP)</button>
+        <label style="margin-top:8px">Comportamento dos Comuns nas Fases</label>
+        <select id="sel-npc-mode">
+          <option value="mixed" selected>Misto (Aliados na Vila + Inimigos na Fase)</option>
+          <option value="enemy">Todos como Inimigos de Fase</option>
+          <option value="ally">Todos como NPCs Aliados (Amigáveis)</option>
+        </select>
+      </div>
+      <div class="sec">
+        <label>Personagens Comuns Salvos</label>
+        <div id="list-npc"></div>
+      </div>
+    </div>
+
+    <!-- ABA 4: MAPAS E TELEPORTE -->
+    <div class="tab-panel" id="tab-map">
+      <div class="sec">
+        <label>Viajar entre Fases (ou entre pelos portais 3D)</label>
+        <button class="btn-sec" id="btn-tp-hub">🏡 Vila Central (Hub)</button>
+        <button class="btn-sec" id="btn-tp-stage1">🌲 Fase 1 — Floresta das Plataformas</button>
+        <button class="btn-sec" id="btn-tp-boss">🌋 Fase 2 — Arena do Chefão</button>
+      </div>
+      <div class="sec">
+        <label>Progresso</label>
+        <div id="stats-box" style="font-size:12px;color:#cbd5e1;line-height:1.6"></div>
+        <button class="btn-sec" style="margin-top:8px" id="btn-heal">❤️ Restaurar Vida e Respawnar</button>
+      </div>
+    </div>
+  </div>
+</aside>
+
+<script type="module">
+import * as THREE from 'three';
+import { FBXLoader } from 'three/addons/loaders/FBXLoader.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+
+// CONFIGURAÇÃO DO TEMA (pode ser personalizada pela IA na Fábrica de APK v3)
+const GAME_CONFIG = {"hubName":"Metrópole Neon","stage1Name":"Torres Cibernéticas","bossArenaName":"Arena do Chefão","bossName":"Robô Supremo","bossHp":240,"bossSpeed":3.4,"jumpForce":9.6,"skyColor":988970,"stage1Sky":1973067,"bossSky":3018853,"ground1":"#1e293b","ground2":"#0f172a","playerColor":11817737,"bossColor":11032055,"coinColor":2282478};
+
+const toastEl = document.getElementById('toast');
+let toastTimer;
+function showToast(msg, ms = 2400) {
+  toastEl.textContent = msg;
+  toastEl.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toastEl.classList.remove('show'), ms);
+}
+
+// Áudio procedural estilo plataforma 3D
+let audioCtx = null;
+function sfx(type) {
+  try {
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+    const o = audioCtx.createOscillator(), g = audioCtx.createGain(), now = audioCtx.currentTime;
+    o.connect(g); g.connect(audioCtx.destination);
+    if (type === 'coin') {
+      o.type = 'sine'; o.frequency.setValueAtTime(740, now); o.frequency.setValueAtTime(1120, now + 0.06);
+      g.gain.setValueAtTime(0.14, now); g.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+      o.start(now); o.stop(now + 0.19);
+    } else if (type === 'jump') {
+      o.type = 'triangle'; o.frequency.setValueAtTime(220, now); o.frequency.exponentialRampToValueAtTime(520, now + 0.15);
+      g.gain.setValueAtTime(0.16, now); g.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+      o.start(now); o.stop(now + 0.17);
+    } else if (type === 'slam' || type === 'hit') {
+      o.type = 'sawtooth'; o.frequency.setValueAtTime(160, now); o.frequency.exponentialRampToValueAtTime(42, now + 0.22);
+      g.gain.setValueAtTime(0.24, now); g.gain.exponentialRampToValueAtTime(0.001, now + 0.23);
+      o.start(now); o.stop(now + 0.24);
+    } else if (type === 'win') {
+      o.type = 'triangle';
+      o.frequency.setValueAtTime(523, now); o.frequency.setValueAtTime(659, now + 0.1); o.frequency.setValueAtTime(784, now + 0.2);
+      g.gain.setValueAtTime(0.18, now); g.gain.exponentialRampToValueAtTime(0.001, now + 0.42);
+      o.start(now); o.stop(now + 0.44);
+    } else {
+      o.type = 'square'; o.frequency.setValueAtTime(300, now); o.frequency.exponentialRampToValueAtTime(120, now + 0.14);
+      g.gain.setValueAtTime(0.15, now); g.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
+      o.start(now); o.stop(now + 0.16);
+    }
+  } catch (e) {}
+}
+
+// =========================================================================
+// 1. CENA 3D, ILUMINAÇÃO E CARREGADORES
+// =========================================================================
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.1, 380);
+const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+document.getElementById('canvas-wrap').appendChild(renderer.domElement);
+
+const hemi = new THREE.HemisphereLight(0xe0f2fe, 0x365314, 0.9);
+scene.add(hemi);
+const sun = new THREE.DirectionalLight(0xfffbeb, 1.45);
+sun.position.set(35, 60, 28);
+sun.castShadow = true;
+sun.shadow.mapSize.set(1024, 1024);
+const sd = 55;
+sun.shadow.camera.left = -sd; sun.shadow.camera.right = sd;
+sun.shadow.camera.top = sd; sun.shadow.camera.bottom = -sd;
+scene.add(sun);
+
+const fbxLoader = new FBXLoader();
+const gltfLoader = new GLTFLoader();
+
+function makeCheckerTex(c1, c2, repeat = 40) {
+  const c = document.createElement('canvas'); c.width = 256; c.height = 256;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = c1; ctx.fillRect(0, 0, 256, 256);
+  ctx.fillStyle = c2; ctx.fillRect(0, 0, 128, 128); ctx.fillRect(128, 128, 128, 128);
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.repeat.set(repeat, repeat);
+  return t;
+}
+
+// =========================================================================
+// 2. AVATARES PROCEDURAIS (URSO, CHEFÃO, COMUM) + CARREGADOR DE MODELOS 3D
+// =========================================================================
+function createBearAvatar(bodyColor = 0xb45309, bellyColor = 0xfde68a, scale = 1.0) {
+  const g = new THREE.Group();
+  const mat = new THREE.MeshStandardMaterial({ color: bodyColor, roughness: 0.65 });
+  const bellyMat = new THREE.MeshStandardMaterial({ color: bellyColor, roughness: 0.7 });
+  const darkMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.4 });
+
+  const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.42, 0.55, 6, 12), mat);
+  torso.position.y = 0.85; torso.castShadow = true;
+  const belly = new THREE.Mesh(new THREE.SphereGeometry(0.32, 10, 10), bellyMat);
+  belly.position.set(0, 0.82, 0.22);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.38, 12, 12), mat);
+  head.position.set(0, 1.48, 0.04); head.castShadow = true;
+  const snout = new THREE.Mesh(new THREE.SphereGeometry(0.17, 10, 10), bellyMat);
+  snout.position.set(0, 1.41, 0.34);
+  const nose = new THREE.Mesh(new THREE.SphereGeometry(0.06, 8, 8), darkMat);
+  nose.position.set(0, 1.45, 0.48);
+
+  const earL = new THREE.Mesh(new THREE.SphereGeometry(0.13, 8, 8), mat);
+  earL.position.set(-0.27, 1.78, 0);
+  const earR = earL.clone(); earR.position.x = 0.27;
+
+  const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 8), darkMat);
+  eyeL.position.set(-0.14, 1.56, 0.33);
+  const eyeR = eyeL.clone(); eyeR.position.x = 0.14;
+
+  const legL = new THREE.Mesh(new THREE.CapsuleGeometry(0.14, 0.26, 4, 8), mat);
+  legL.position.set(-0.2, 0.26, 0); legL.castShadow = true;
+  const legR = legL.clone(); legR.position.x = 0.2;
+
+  const armL = new THREE.Mesh(new THREE.CapsuleGeometry(0.12, 0.32, 4, 8), mat);
+  armL.position.set(-0.5, 0.92, 0.05); armL.rotation.z = 0.35; armL.castShadow = true;
+  const armR = armL.clone(); armR.position.x = 0.5; armR.rotation.z = -0.35;
+
+  g.add(torso, belly, head, snout, nose, earL, earR, eyeL, eyeR, legL, legR, armL, armR);
+  g.scale.setScalar(scale);
+  return g;
+}
+
+function sanitizeClip(clip, model, forceInPlace, fixLimbs) {
+  const boneNames = new Set();
+  model.traverse(o => { if (o.isBone) boneNames.add(o.name); });
+  const hasColon = Array.from(boneNames).some(n => n.includes(':'));
+  const cloned = clip.clone();
+  const kept = [];
+  for (const tr of cloned.tracks) {
+    const dot = tr.name.indexOf('.');
+    if (dot === -1) { kept.push(tr); continue; }
+    let nodeName = tr.name.slice(0, dot);
+    const prop = tr.name.slice(dot);
+    if (!boneNames.has(nodeName)) {
+      const alt = hasColon ? nodeName.replace(/^mixamorig(?!:)/, 'mixamorig:') : nodeName.replace(/^mixamorig:/, 'mixamorig');
+      if (boneNames.has(alt)) { tr.name = alt + prop; nodeName = alt; }
+    }
+    const isHips = nodeName.toLowerCase().includes('hips');
+    if (fixLimbs && prop === '.position' && !isHips) continue;
+    if (forceInPlace && prop === '.position' && isHips) {
+      const v = tr.values; const sx = v[0], sz = v[2];
+      for (let i = 0; i < v.length; i += 3) { v[i] = sx; v[i + 2] = sz; }
+    }
+    kept.push(tr);
+  }
+  cloned.tracks = kept;
+  return cloned;
+}
+
+async function load3DCharacterRig(charData, targetHeight = 1.75) {
+  let model, embedded = [];
+  if (charData.modelFormat === 'glb') {
+    const gltf = await gltfLoader.loadAsync(charData.modelUrl);
+    model = gltf.scene; embedded = gltf.animations || [];
+  } else {
+    model = await fbxLoader.loadAsync(charData.modelUrl);
+    embedded = model.animations || [];
+  }
+  const box = new THREE.Box3().setFromObject(model);
+  const sz = box.getSize(new THREE.Vector3());
+  const sc = sz.y > 0.001 ? (targetHeight / sz.y) : 0.01;
+  model.scale.setScalar(sc);
+  const box2 = new THREE.Box3().setFromObject(model);
+  model.position.y = -box2.min.y;
+  model.traverse(c => { if (c.isMesh) { c.castShadow = true; c.receiveShadow = true; } });
+
+  const mixer = new THREE.AnimationMixer(model);
+  const actions = {};
+  const forceInPlace = document.getElementById('chk-inplace').checked;
+  const fixLimbs = document.getElementById('chk-fixlimbs').checked;
+
+  embedded.forEach((c, i) => {
+    const k = i === 0 ? 'base' : (c.name || ('anim_' + i));
+    actions[k] = mixer.clipAction(sanitizeClip(c, model, forceInPlace, fixLimbs));
+  });
+  for (const a of (charData.animations || [])) {
+    try {
+      const af = await fbxLoader.loadAsync(a.url);
+      if (af.animations && af.animations.length > 0) {
+        actions[a.name] = mixer.clipAction(sanitizeClip(af.animations[0], model, forceInPlace, fixLimbs));
+      }
+    } catch (e) {}
+  }
+
+  const names = Object.keys(actions);
+  const pick = (rx) => names.find(n => rx.test(n.toLowerCase())) || '';
+  const map = {
+    idle: pick(/idle|parado|breath|stand/) || names[0] || '',
+    walk: pick(/walk|andar|straf/) || '',
+    run: pick(/run|jog|corr|sprint/) || pick(/walk|andar/) || '',
+    jump: pick(/jumping|jump|pul/) || '',
+    attack: pick(/punch|kick|attack|slash|soco|chute|slam/) || ''
+  };
+  return { model, mixer, actions, map, activeAction: null };
+}
+
+function playRigAnim(rig, name, loop = true) {
+  if (!rig || !name || !rig.actions[name]) return;
+  const next = rig.actions[name];
+  if (rig.activeAction === next && loop) return;
+  next.reset();
+  next.setLoop(loop ? THREE.LoopRepeat : THREE.LoopOnce, loop ? Infinity : 1);
+  next.clampWhenFinished = !loop;
+  next.play();
+  if (rig.activeAction && rig.activeAction !== next) rig.activeAction.crossFadeTo(next, 0.18, false);
+  rig.activeAction = next;
+}
+
+// =========================================================================
+// 3. ESTADO DO JOGO, BIBLIOTECA E CONSTRUTOR DE FASES
+// =========================================================================
+const library = { playable: [], boss: [], npc: [] };
+let activePlayableName = '';
+let activeBossName = '';
+
+const playerRoot = new THREE.Group();
+scene.add(playerRoot);
+let playerRig = null;
+let playerFallback = createBearAvatar(GAME_CONFIG.playerColor || 0xb45309, 0xfde68a, 1.0);
+playerRoot.add(playerFallback);
+
+let playerHp = 3, maxHp = 3, coinsCount = 0, bossesDefeated = 0;
+let invulnTimer = 0;
+let currentStage = 'hub';
+
+const stageGroup = new THREE.Group();
+scene.add(stageGroup);
+
+let stagePlatforms = [];
+let stageCoins = [];
+let stagePortals = [];
+let stageEntities = []; // NPCs e inimigos comuns das fases
+let activeBoss = null;
+let shockwaves = [];
+let particles = [];
+
+function spawnParticles(pos, color = 0xfbbf24, count = 14) {
+  const geo = new THREE.SphereGeometry(0.11, 5, 5);
+  const mat = new THREE.MeshBasicMaterial({ color });
+  for (let i = 0; i < count; i++) {
+    const m = new THREE.Mesh(geo, mat);
+    m.position.copy(pos);
+    scene.add(m);
+    particles.push({
+      mesh: m,
+      vel: new THREE.Vector3((Math.random() - 0.5) * 8, 2.5 + Math.random() * 5, (Math.random() - 0.5) * 8),
+      life: 0.45 + Math.random() * 0.35
+    });
+  }
+}
+
+function updateHud() {
+  document.getElementById('hud-hp').textContent = '❤️'.repeat(Math.max(0, playerHp)) + '🖤'.repeat(Math.max(0, maxHp - playerHp));
+  document.getElementById('hud-coins').textContent = '🪙 ' + coinsCount;
+  const stageNames = { hub: '🏡 ' + GAME_CONFIG.hubName, stage1: '🌲 ' + GAME_CONFIG.stage1Name, boss: '🌋 ' + GAME_CONFIG.bossArenaName };
+  document.getElementById('hud-stage').textContent = stageNames[currentStage] || currentStage;
+  document.getElementById('stats-box').innerHTML =
+    `Moedas coletadas: <b>${coinsCount}</b><br>Chefões derrotados: <b>${bossesDefeated}</b><br>` +
+    `Jogáveis: <b>${library.playable.length}</b> • Chefões: <b>${library.boss.length}</b> • Comuns: <b>${library.npc.length}</b>`;
+}
+
+function clearStage() {
+  while (stageGroup.children.length > 0) stageGroup.remove(stageGroup.children[0]);
+  stagePlatforms = [];
+  stageCoins = [];
+  stagePortals = [];
+  stageEntities = [];
+  activeBoss = null;
+  shockwaves.forEach(s => scene.remove(s.mesh));
+  shockwaves = [];
+  document.getElementById('boss-hud').classList.remove('show');
+}
+
+function addPlat(x, y, z, w, h, d, color = 0x64748b, bounce = 0) {
+  const mesh = new THREE.Mesh(
+    new THREE.BoxGeometry(w, h, d),
+    new THREE.MeshStandardMaterial({ color, roughness: 0.78 })
+  );
+  mesh.position.set(x, y + h / 2, z);
+  mesh.castShadow = true; mesh.receiveShadow = true;
+  stageGroup.add(mesh);
+  stagePlatforms.push({ minX: x - w / 2, maxX: x + w / 2, minZ: z - d / 2, maxZ: z + d / 2, topY: y + h, bounce });
+  return mesh;
+}
+
+function addCoin(x, y, z) {
+  const m = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.32, 0.32, 0.1, 14),
+    new THREE.MeshStandardMaterial({ color: GAME_CONFIG.coinColor || 0xfacc15, emissive: 0xca8a04, emissiveIntensity: 0.35, metalness: 0.6, roughness: 0.25 })
+  );
+  m.rotation.z = Math.PI / 2;
+  m.position.set(x, y, z);
+  stageGroup.add(m);
+  stageCoins.push({ mesh: m, collected: false });
+}
+
+function addPortal(x, z, color, label, targetStage) {
+  const g = new THREE.Group();
+  const ring = new THREE.Mesh(
+    new THREE.TorusGeometry(1.6, 0.22, 10, 24),
+    new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.6 })
+  );
+  ring.position.y = 1.8;
+  const core = new THREE.Mesh(
+    new THREE.CircleGeometry(1.4, 20),
+    new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.32, side: THREE.DoubleSide })
+  );
+  core.position.y = 1.8;
+  g.add(ring, core);
+  g.position.set(x, 0, z);
+  stageGroup.add(g);
+  stagePortals.push({ x, z, targetStage, label, ring });
+}
+
+async function spawnStageCharacter(charData, x, y, z, isEnemy) {
+  const root = new THREE.Group();
+  root.position.set(x, y, z);
+  let rig = null;
+  if (charData) {
+    try {
+      rig = await load3DCharacterRig(charData, 1.7);
+      root.add(rig.model);
+      if (rig.map.idle) playRigAnim(rig, rig.map.idle, true);
+    } catch (e) {
+      root.add(createBearAvatar(isEnemy ? 0x991b1b : 0x0ea5e9, 0xfef08a, 0.92));
+    }
+  } else {
+    root.add(createBearAvatar(isEnemy ? 0xb91c1c : 0x10b981, 0xfef08a, 0.92));
+  }
+
+  let hpBar = null;
+  if (isEnemy) {
+    const bg = new THREE.Mesh(new THREE.PlaneGeometry(0.95, 0.12), new THREE.MeshBasicMaterial({ color: 0x0f172a, side: THREE.DoubleSide }));
+    bg.position.y = 2.1;
+    hpBar = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.08), new THREE.MeshBasicMaterial({ color: 0xef4444, side: THREE.DoubleSide }));
+    hpBar.position.set(0, 2.1, 0.01);
+    root.add(bg, hpBar);
+  }
+  stageGroup.add(root);
+  stageEntities.push({
+    root, rig, hpBar, isEnemy,
+    origin: new THREE.Vector3(x, y, z),
+    hp: 60, hpMax: 60, dead: false, hitFlash: 0, phase: Math.random() * 6
+  });
+}
+
+async function spawnBossInArena() {
+  const bossData = library.boss.find(b => b.name === activeBossName) || library.boss[0] || null;
+  const root = new THREE.Group();
+  root.position.set(0, 0, 14);
+  let rig = null;
+  if (bossData) {
+    try {
+      rig = await load3DCharacterRig(bossData, 3.6);
+      root.add(rig.model);
+      if (rig.map.idle) playRigAnim(rig, rig.map.idle, true);
+    } catch (e) {
+      root.add(createBearAvatar(GAME_CONFIG.bossColor || 0x7c2d12, 0xf97316, 2.1));
+    }
+  } else {
+    root.add(createBearAvatar(GAME_CONFIG.bossColor || 0x7c2d12, 0xf97316, 2.1));
+  }
+  stageGroup.add(root);
+
+  const bName = bossData ? bossData.name : (GAME_CONFIG.bossName || 'Chefão Titã');
+  activeBoss = {
+    name: bName, root, rig,
+    hp: GAME_CONFIG.bossHp || 240,
+    hpMax: GAME_CONFIG.bossHp || 240,
+    speed: GAME_CONFIG.bossSpeed || 3.4,
+    attackCd: 2.5,
+    velY: 0,
+    jumping: false,
+    dead: false
+  };
+  document.getElementById('boss-title').textContent = '👹 ' + bName;
+  document.getElementById('boss-hp-txt').textContent = '100%';
+  document.getElementById('boss-bar-fill').style.width = '100%';
+  document.getElementById('boss-hud').classList.add('show');
+}
+
+async function loadStage(stageId) {
+  currentStage = stageId;
+  clearStage();
+  playerRoot.position.set(0, 0.5, -10);
+  velY = 0; isGrounded = false;
+  updateHud();
+
+  const npcMode = document.getElementById('sel-npc-mode').value;
+  const pickNpc = (i) => library.npc.length ? library.npc[i % library.npc.length] : null;
+
+  if (stageId === 'hub') {
+    scene.background = new THREE.Color(GAME_CONFIG.skyColor || 0x7dd3fc);
+    scene.fog = new THREE.FogExp2(GAME_CONFIG.skyColor || 0x7dd3fc, 0.0075);
+    const ground = new THREE.Mesh(
+      new THREE.PlaneGeometry(180, 180),
+      new THREE.MeshStandardMaterial({ map: makeCheckerTex(GAME_CONFIG.ground1 || '#4d7c0f', GAME_CONFIG.ground2 || '#3f6212', 45), roughness: 0.9 })
+    );
+    ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true;
+    stageGroup.add(ground);
+
+    // Praça + trampolim + degraus
+    addPlat(0, 0, 0, 10, 0.45, 10, 0x94a3b8);
+    addPlat(-9, 0, 2, 3.2, 0.6, 3.2, 0xec4899, 14.5); // Trampolim rosa
+    addPlat(-9, 0, 8, 5, 3.6, 5, 0x475569);
+    addCoin(-9, 4.7, 8); addCoin(-7.8, 4.7, 8); addCoin(-10.2, 4.7, 8);
+
+    // Portais das fases
+    addPortal(-8, 16, 0x10b981, GAME_CONFIG.stage1Name, 'stage1');
+    addPortal(8, 16, 0xef4444, GAME_CONFIG.bossArenaName, 'boss');
+
+    // Árvores ao redor
+    const tMat = new THREE.MeshStandardMaterial({ color: 0x713f12 });
+    const lMat = new THREE.MeshStandardMaterial({ color: 0x15803d });
+    for (let i = 0; i < 28; i++) {
+      const a = (i / 28) * Math.PI * 2;
+      const dist = 24 + (i % 3) * 8;
+      const tr = new THREE.Group();
+      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.45, 2.8, 6), tMat); trunk.position.y = 1.4;
+      const crown = new THREE.Mesh(new THREE.ConeGeometry(2.2, 4.5, 7), lMat); crown.position.y = 4.3;
+      tr.add(trunk, crown); tr.position.set(Math.cos(a) * dist, 0, Math.sin(a) * dist);
+      stageGroup.add(tr);
+    }
+
+    // Moedas no caminho
+    for (let i = 0; i < 6; i++) addCoin(-3 + i * 1.2, 1.3, 4);
+
+    // Personagens comuns na Vila (aliados por padrão no modo misto)
+    const isEnemyInHub = (npcMode === 'enemy');
+    await spawnStageCharacter(pickNpc(0), -4, 0.45, 2, isEnemyInHub);
+    await spawnStageCharacter(pickNpc(1), 4.5, 0.45, 1, isEnemyInHub);
+    showToast('🏡 ' + GAME_CONFIG.hubName + ' — Entre nos portais ou explore!');
+
+  } else if (stageId === 'stage1') {
+    scene.background = new THREE.Color(GAME_CONFIG.stage1Sky || 0x38bdf8);
+    scene.fog = new THREE.FogExp2(GAME_CONFIG.stage1Sky || 0x38bdf8, 0.008);
+    const ground = new THREE.Mesh(
+      new THREE.PlaneGeometry(200, 200),
+      new THREE.MeshStandardMaterial({ map: makeCheckerTex('#15803d', '#166534', 50), roughness: 0.9 })
+    );
+    ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true;
+    stageGroup.add(ground);
+
+    // Circuito de plataformas estilo Super Bear
+    addPlat(0, 0, -2, 8, 0.5, 8, 0x94a3b8);
+    addPlat(0, 0, 7, 5, 1.5, 5, 0xd97706); addCoin(0, 2.5, 7);
+    addPlat(6, 0, 12, 4.5, 2.8, 4.5, 0xb45309); addCoin(6, 3.8, 12);
+    addPlat(12, 0, 17, 5, 4.1, 5, 0x92400e); addCoin(12, 5.1, 17);
+    addPlat(4, 0, 22, 6, 5.2, 6, 0x475569); addCoin(4, 6.2, 22); addCoin(5.5, 6.2, 22);
+    addPlat(-4, 0, 15, 3.2, 0.6, 3.2, 0xec4899, 15.0); // Trampolim de atalho
+
+    addPortal(4, 24.5, 0xef4444, GAME_CONFIG.bossArenaName, 'boss');
+    addPortal(-7, -8, 0x38bdf8, GAME_CONFIG.hubName, 'hub');
+
+    const isEnemyInStage = (npcMode !== 'ally');
+    await spawnStageCharacter(pickNpc(0), 2, 0, 14, isEnemyInStage);
+    await spawnStageCharacter(pickNpc(1), -5, 0, 9, isEnemyInStage);
+    await spawnStageCharacter(pickNpc(2), 9, 0, 5, isEnemyInStage);
+    showToast('🌲 ' + GAME_CONFIG.stage1Name + ' — Suba nas plataformas!');
+
+  } else if (stageId === 'boss') {
+    scene.background = new THREE.Color(GAME_CONFIG.bossSky || 0x450a0a);
+    scene.fog = new THREE.FogExp2(GAME_CONFIG.bossSky || 0x450a0a, 0.014);
+    const ground = new THREE.Mesh(
+      new THREE.CylinderGeometry(24, 24, 1, 32),
+      new THREE.MeshStandardMaterial({ map: makeCheckerTex('#334155', '#1e293b', 16), roughness: 0.85 })
+    );
+    ground.position.y = -0.5; ground.receiveShadow = true;
+    stageGroup.add(ground);
+
+    // Pilares ao redor da Arena
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      addPlat(Math.cos(a) * 19, 0, Math.sin(a) * 19, 2.6, 4.5, 2.6, 0x7f1d1d);
+    }
+    addPortal(0, -19, 0x38bdf8, GAME_CONFIG.hubName, 'hub');
+    await spawnBossInArena();
+    showToast('🌋 Arena do Chefão! Use Pulo + Ataque Queda para derrotá-lo!');
+  }
+}
+
+// =========================================================================
+// 4. CONTROLES (JOYSTICK + PULO DUPLO + ATAQUE / QUEDA + 4 CÂMERAS)
+// =========================================================================
+const joyZone = document.getElementById('joy-zone');
+const joyKnob = document.getElementById('joy-knob');
+const input = { x: 0, y: 0, run: false };
+const keys = {};
+let joyTouchId = null;
+
+function updateJoy(cx, cy) {
+  const r = joyZone.getBoundingClientRect();
+  const mx = r.left + r.width / 2, my = r.top + r.height / 2, maxR = r.width / 2 - 20;
+  let dx = cx - mx, dy = cy - my;
+  const dist = Math.hypot(dx, dy);
+  if (dist > maxR) { dx = (dx / dist) * maxR; dy = (dy / dist) * maxR; }
+  joyKnob.style.transform = `translate(${dx}px,${dy}px)`;
+  input.x = dx / maxR; input.y = dy / maxR;
+}
+joyZone.addEventListener('touchstart', e => { e.stopPropagation(); const t = e.changedTouches[0]; joyTouchId = t.identifier; updateJoy(t.clientX, t.clientY); }, { passive: false });
+
+let camTouchId = null, lastCamX = 0, lastCamY = 0, mouseDrag = false;
+let camYaw = 0, camPitch = 0.36;
+const camModes = ['3ª Pessoa', 'Ombro', '1ª Pessoa', 'Aérea'];
+let camMode = 0;
+
+document.getElementById('cam-btn').onclick = () => {
+  camMode = (camMode + 1) % camModes.length;
+  document.getElementById('cam-btn').textContent = '🎥 ' + camModes[camMode];
+  playerRoot.visible = (camMode !== 2);
+};
+
+window.addEventListener('touchmove', e => {
+  for (const t of e.changedTouches) {
+    if (t.identifier === joyTouchId) updateJoy(t.clientX, t.clientY);
+    else if (t.identifier === camTouchId) {
+      camYaw -= (t.clientX - lastCamX) * 0.0065;
+      camPitch = THREE.MathUtils.clamp(camPitch + (t.clientY - lastCamY) * 0.005, 0.12, 1.15);
+      lastCamX = t.clientX; lastCamY = t.clientY;
+    }
+  }
+}, { passive: false });
+window.addEventListener('touchend', e => {
+  for (const t of e.changedTouches) {
+    if (t.identifier === joyTouchId) { joyTouchId = null; input.x = 0; input.y = 0; joyKnob.style.transform = 'translate(0,0)'; }
+    if (t.identifier === camTouchId) camTouchId = null;
+  }
+});
+
+renderer.domElement.addEventListener('touchstart', e => {
+  if (camTouchId === null) { const t = e.changedTouches[0]; camTouchId = t.identifier; lastCamX = t.clientX; lastCamY = t.clientY; }
+});
+renderer.domElement.addEventListener('mousedown', e => { mouseDrag = true; lastCamX = e.clientX; lastCamY = e.clientY; });
+window.addEventListener('mousemove', e => {
+  if (!mouseDrag) return;
+  camYaw -= (e.clientX - lastCamX) * 0.0065;
+  camPitch = THREE.MathUtils.clamp(camPitch + (e.clientY - lastCamY) * 0.005, 0.12, 1.15);
+  lastCamX = e.clientX; lastCamY = e.clientY;
+});
+window.addEventListener('mouseup', () => { mouseDrag = false; });
+window.addEventListener('keydown', e => { keys[e.code] = true; if (e.code === 'Space') doJump(); if (e.code === 'KeyF') doDiveOrSlam(); });
+window.addEventListener('keyup', e => { keys[e.code] = false; });
+
+let velY = 0, isGrounded = true, jumpsLeft = 2, isSlamming = false, diveTimer = 0;
+
+function doJump(e) {
+  if (e) e.stopPropagation();
+  if (jumpsLeft > 0) {
+    velY = jumpsLeft === 2 ? (GAME_CONFIG.jumpForce || 9.6) : 8.6;
+    jumpsLeft--;
+    isGrounded = false;
+    isSlamming = false;
+    sfx('jump');
+    if (playerRig && playerRig.map.jump) playRigAnim(playerRig, playerRig.map.jump, false);
+    if (jumpsLeft === 0) spawnParticles(playerRoot.position.clone().add(new THREE.Vector3(0, 0.2, 0)), 0x38bdf8, 8);
+  }
+}
+
+function hitTargetsInRadius(center, radius, dmg) {
+  let hit = false;
+  for (const e of stageEntities) {
+    if (e.dead || !e.isEnemy) continue;
+    if (e.root.position.distanceTo(center) <= radius) {
+      hit = true;
+      e.hp -= dmg;
+      e.hitFlash = 0.2;
+      spawnParticles(e.root.position.clone().add(new THREE.Vector3(0, 1, 0)), 0xfbbf24, 12);
+      if (e.hpBar) e.hpBar.scale.x = Math.max(0.001, e.hp / e.hpMax);
+      if (e.hp <= 0) {
+        e.dead = true; stageGroup.remove(e.root);
+        coinsCount += 5; updateHud();
+        spawnParticles(e.root.position.clone().add(new THREE.Vector3(0, 1, 0)), 0xef4444, 18);
+      }
+    }
+  }
+  if (activeBoss && !activeBoss.dead && activeBoss.root.position.distanceTo(center) <= radius + 1.4) {
+    hit = true;
+    activeBoss.hp = Math.max(0, activeBoss.hp - dmg);
+    const pct = Math.round((activeBoss.hp / activeBoss.hpMax) * 100);
+    document.getElementById('boss-hp-txt').textContent = pct + '%';
+    document.getElementById('boss-bar-fill').style.width = pct + '%';
+    spawnParticles(activeBoss.root.position.clone().add(new THREE.Vector3(0, 1.8, 0)), 0xf97316, 18);
+    if (activeBoss.hp <= 0) {
+      activeBoss.dead = true;
+      stageGroup.remove(activeBoss.root);
+      bossesDefeated++;
+      coinsCount += 50;
+      updateHud();
+      sfx('win');
+      showToast('🏆 Chefão derrotado! +50 moedas!', 4000);
+      document.getElementById('boss-hud').classList.remove('show');
+    }
+  }
+  if (hit) sfx('hit');
+}
+
+function doDiveOrSlam(e) {
+  if (e) e.stopPropagation();
+  if (!isGrounded) {
+    // Ground Pound / Queda esmagadora no ar (estilo Super Bear!)
+    isSlamming = true;
+    velY = -18;
+    sfx('slam');
+  } else {
+    // Mergulho / Ataque rápido para frente
+    diveTimer = 0.26;
+    sfx('dash');
+    if (playerRig && playerRig.map.attack) playRigAnim(playerRig, playerRig.map.attack, false);
+    const hitPos = new THREE.Vector3(
+      playerRoot.position.x + Math.sin(playerRoot.rotation.y) * 1.6,
+      playerRoot.position.y + 0.9,
+      playerRoot.position.z + Math.cos(playerRoot.rotation.y) * 1.6
+    );
+    spawnParticles(hitPos, 0xfb923c, 9);
+    hitTargetsInRadius(hitPos, 2.7, 35);
+  }
+}
+
+document.getElementById('btn-jump').addEventListener('touchstart', doJump, { passive: false });
+document.getElementById('btn-jump').addEventListener('click', doJump);
+document.getElementById('btn-dive').addEventListener('touchstart', doDiveOrSlam, { passive: false });
+document.getElementById('btn-dive').addEventListener('click', doDiveOrSlam);
+const btnRun = document.getElementById('btn-run');
+const toggleRun = (e) => { if (e) e.stopPropagation(); input.run = !input.run; btnRun.classList.toggle('active', input.run); };
+btnRun.addEventListener('touchstart', toggleRun, { passive: false });
+btnRun.addEventListener('click', toggleRun);
+
+// =========================================================================
+// 5. GERENCIADOR DE PERSONAGENS (JOGÁVEIS, CHEFÕES, COMUNS) VIA DOWNLOAD
+// =========================================================================
+async function setPlayableCharacter(charObj) {
+  if (playerRig) { playerRoot.remove(playerRig.model); playerRig = null; }
+  if (playerFallback) { playerRoot.remove(playerFallback); playerFallback = null; }
+  if (!charObj) {
+    activePlayableName = '';
+    playerFallback = createBearAvatar(GAME_CONFIG.playerColor || 0xb45309, 0xfde68a, 1.0);
+    playerRoot.add(playerFallback);
+    return;
+  }
+  activePlayableName = charObj.name;
+  showToast('Carregando ' + charObj.name + '...');
+  try {
+    playerRig = await load3DCharacterRig(charObj, 1.75);
+    playerRoot.add(playerRig.model);
+    if (playerRig.map.idle) playRigAnim(playerRig, playerRig.map.idle, true);
+    showToast('Jogando com ' + charObj.name + '!');
+  } catch (e) {
+    playerFallback = createBearAvatar(GAME_CONFIG.playerColor || 0xb45309, 0xfde68a, 1.0);
+    playerRoot.add(playerFallback);
+    showToast('Erro ao carregar modelo 3D');
+  }
+}
+
+function renderRoleList(role, containerId) {
+  const el = document.getElementById(containerId);
+  const items = library[role] || [];
+  if (!items.length) {
+    el.innerHTML = '<div style="font-size:11px;color:#64748b">Nenhum importado ainda. Toque no botão acima para pegar na pasta Download!</div>';
+    return;
+  }
+  el.innerHTML = '';
+  items.forEach(item => {
+    const isActive = (role === 'playable' && item.name === activePlayableName) ||
+                     (role === 'boss' && item.name === activeBossName);
+    const card = document.createElement('div');
+    card.className = 'item-card';
+    card.innerHTML = `<span>${isActive ? '✅ ' : ''}${item.name} <small style="color:#94a3b8">(${item.animations.length} mov.)</small></span>
+      <div class="mini-btns">
+        ${role !== 'npc' ? '<button class="mini-btn use">Usar</button>' : ''}
+        <button class="mini-btn del">✕</button>
+      </div>`;
+    const useBtn = card.querySelector('.use');
+    if (useBtn) {
+      useBtn.onclick = () => {
+        if (role === 'playable') { setPlayableCharacter(item); renderAllLists(); }
+        else if (role === 'boss') { activeBossName = item.name; renderAllLists(); if (currentStage === 'boss') loadStage('boss'); else showToast('Chefão ativo: ' + item.name); }
+      };
+    }
+    card.querySelector('.del').onclick = () => {
+      if (window.AndroidGame) window.AndroidGame.deleteCharacter(role, item.name);
+      window.refreshCharacters();
+    };
+    el.appendChild(card);
+  });
+}
+
+function renderAllLists() {
+  renderRoleList('playable', 'list-playable');
+  renderRoleList('boss', 'list-boss');
+  renderRoleList('npc', 'list-npc');
+  updateHud();
+}
+
+window.refreshCharacters = function (justImportedRole = '', justImportedName = '') {
+  if (window.AndroidGame && window.AndroidGame.getCharactersJson) {
+    try {
+      const data = JSON.parse(window.AndroidGame.getCharactersJson());
+      library.playable = data.playable || [];
+      library.boss = data.boss || [];
+      library.npc = data.npc || [];
+    } catch (e) {}
+  }
+  if (justImportedRole === 'playable' && justImportedName) {
+    const found = library.playable.find(c => c.name === justImportedName);
+    if (found) setPlayableCharacter(found);
+  } else if (!activePlayableName && library.playable.length > 0) {
+    setPlayableCharacter(library.playable[0]);
+  }
+  if (justImportedRole === 'boss' && justImportedName) {
+    activeBossName = justImportedName;
+    if (currentStage === 'boss') loadStage('boss');
+  } else if (!activeBossName && library.boss.length > 0) {
+    activeBossName = library.boss[0].name;
+  }
+  if (justImportedRole === 'npc') {
+    loadStage(currentStage);
+  }
+  renderAllLists();
+};
+
+// Eventos da Engrenagem
+const drawer = document.getElementById('drawer');
+document.getElementById('gear-btn').onclick = () => drawer.classList.add('open');
+document.getElementById('btn-close-drawer').onclick = () => drawer.classList.remove('open');
+document.querySelectorAll('.tab-btn').forEach(b => {
+  b.onclick = () => {
+    document.querySelectorAll('.tab-btn').forEach(x => x.classList.remove('active'));
+    document.querySelectorAll('.tab-panel').forEach(x => x.classList.remove('active'));
+    b.classList.add('active');
+    document.getElementById(b.dataset.tab).classList.add('active');
+  };
+});
+
+document.getElementById('btn-add-playable').onclick = () => {
+  if (window.AndroidGame) window.AndroidGame.importFromDownloads('playable', '');
+  else showToast('Disponível no APK instalado no Android');
+};
+document.getElementById('btn-add-anim-playable').onclick = () => {
+  if (!activePlayableName) { showToast('Importe primeiro um personagem jogável!'); return; }
+  if (window.AndroidGame) window.AndroidGame.importFromDownloads('playable_anim', activePlayableName);
+};
+document.getElementById('btn-add-boss').onclick = () => {
+  if (window.AndroidGame) window.AndroidGame.importFromDownloads('boss', '');
+  else showToast('Disponível no APK instalado no Android');
+};
+document.getElementById('btn-add-npc').onclick = () => {
+  if (window.AndroidGame) window.AndroidGame.importFromDownloads('npc', '');
+  else showToast('Disponível no APK instalado no Android');
+};
+document.getElementById('sel-npc-mode').onchange = () => loadStage(currentStage);
+document.getElementById('btn-go-boss').onclick = () => { drawer.classList.remove('open'); loadStage('boss'); };
+document.getElementById('btn-tp-hub').onclick = () => { drawer.classList.remove('open'); loadStage('hub'); };
+document.getElementById('btn-tp-stage1').onclick = () => { drawer.classList.remove('open'); loadStage('stage1'); };
+document.getElementById('btn-tp-boss').onclick = () => { drawer.classList.remove('open'); loadStage('boss'); };
+document.getElementById('btn-heal').onclick = () => { playerHp = maxHp; updateHud(); loadStage(currentStage); drawer.classList.remove('open'); };
+document.getElementById('chk-fixlimbs').onchange = () => { const c = library.playable.find(x => x.name === activePlayableName); if (c) setPlayableCharacter(c); };
+document.getElementById('chk-inplace').onchange = () => { const c = library.playable.find(x => x.name === activePlayableName); if (c) setPlayableCharacter(c); };
+
+// =========================================================================
+// 6. LOOP PRINCIPAL (FÍSICA, PORTAIS, CHEFÃO E CÂMERA)
+// =========================================================================
+function getFloorInfo(x, z, curY) {
+  let top = 0, bounce = 0;
+  for (const p of stagePlatforms) {
+    if (x >= p.minX && x <= p.maxX && z >= p.minZ && z <= p.maxZ && curY >= p.topY - 0.75) {
+      if (p.topY >= top) { top = p.topY; bounce = p.bounce || 0; }
+    }
+  }
+  return { top, bounce };
+}
+
+function hurtPlayer() {
+  if (invulnTimer > 0) return;
+  playerHp--;
+  invulnTimer = 1.4;
+  sfx('slam');
+  updateHud();
+  spawnParticles(playerRoot.position.clone().add(new THREE.Vector3(0, 1, 0)), 0xef4444, 14);
+  if (playerHp <= 0) {
+    playerHp = maxHp; updateHud();
+    showToast('Você caiu! Voltando à Vila...');
+    loadStage('hub');
+  }
+}
+
+const clock = new THREE.Clock();
+const camTarget = new THREE.Vector3();
+const camDesired = new THREE.Vector3();
+
+function animate() {
+  requestAnimationFrame(animate);
+  const dt = Math.min(clock.getDelta(), 0.05);
+  if (invulnTimer > 0) invulnTimer -= dt;
+
+  // Movimento
+  let ix = input.x, iy = input.y;
+  if (keys['KeyW'] || keys['ArrowUp']) iy -= 1;
+  if (keys['KeyS'] || keys['ArrowDown']) iy += 1;
+  if (keys['KeyA'] || keys['ArrowLeft']) ix -= 1;
+  if (keys['KeyD'] || keys['ArrowRight']) ix += 1;
+
+  const mag = Math.min(1, Math.hypot(ix, iy));
+  if (diveTimer > 0) {
+    diveTimer -= dt;
+    playerRoot.position.x += Math.sin(playerRoot.rotation.y) * 12.5 * dt;
+    playerRoot.position.z += Math.cos(playerRoot.rotation.y) * 12.5 * dt;
+  } else if (mag > 0.1) {
+    const fwdX = Math.sin(camYaw), fwdZ = Math.cos(camYaw);
+    const rightX = -Math.cos(camYaw), rightZ = Math.sin(camYaw);
+    const mx = fwdX * (-iy) + rightX * ix, mz = fwdZ * (-iy) + rightZ * ix;
+    const ang = Math.atan2(mx, mz);
+    const running = input.run || keys['ShiftLeft'] || mag > 0.8;
+    const spd = running ? 8.0 : 4.4;
+    playerRoot.position.x += Math.sin(ang) * spd * dt;
+    playerRoot.position.z += Math.cos(ang) * spd * dt;
+    let diff = ang - playerRoot.rotation.y;
+    while (diff > Math.PI) diff -= Math.PI * 2;
+    while (diff < -Math.PI) diff += Math.PI * 2;
+    playerRoot.rotation.y += diff * Math.min(1, dt * 12);
+
+    if (isGrounded && playerRig) {
+      const a = running ? (playerRig.map.run || playerRig.map.walk) : (playerRig.map.walk || playerRig.map.run);
+      if (a) playRigAnim(playerRig, a, true);
+    }
+  } else if (isGrounded && playerRig && playerRig.map.idle) {
+    playRigAnim(playerRig, playerRig.map.idle, true);
+  }
+
+  // Gravidade, trampolim e impacto do Ground Pound
+  velY -= 25 * dt;
+  playerRoot.position.y += velY * dt;
+  const fl = getFloorInfo(playerRoot.position.x, playerRoot.position.z, playerRoot.position.y);
+  if (playerRoot.position.y <= fl.top) {
+    playerRoot.position.y = fl.top;
+    if (isSlamming) {
+      isSlamming = false;
+      spawnParticles(playerRoot.position.clone().add(new THREE.Vector3(0, 0.2, 0)), 0xf97316, 20);
+      hitTargetsInRadius(playerRoot.position, 4.2, 65);
+    }
+    if (fl.bounce > 0) {
+      velY = fl.bounce; isGrounded = false; jumpsLeft = 1; sfx('jump');
+    } else {
+      velY = 0; isGrounded = true; jumpsLeft = 2;
+    }
+  }
+
+  // Moedas
+  for (const c of stageCoins) {
+    if (c.collected) continue;
+    c.mesh.rotation.y += dt * 3;
+    if (c.mesh.position.distanceTo(playerRoot.position.clone().add(new THREE.Vector3(0, 0.9, 0))) < 1.35) {
+      c.collected = true; c.mesh.visible = false;
+      coinsCount++; updateHud(); sfx('coin');
+      spawnParticles(c.mesh.position, 0xfacc15, 7);
+    }
+  }
+
+  // Portais
+  for (const pt of stagePortals) {
+    pt.ring.rotation.z += dt * 1.6;
+    if (Math.hypot(playerRoot.position.x - pt.x, playerRoot.position.z - pt.z) < 1.75) {
+      loadStage(pt.targetStage);
+      break;
+    }
+  }
+
+  // NPCs / Inimigos das Fases
+  for (const e of stageEntities) {
+    if (e.dead) continue;
+    if (e.rig) e.rig.mixer.update(dt);
+    if (e.isEnemy) {
+      const toP = playerRoot.position.clone().sub(e.root.position).setY(0);
+      const dist = toP.length();
+      if (dist < 14 && dist > 1.2) {
+        toP.normalize();
+        e.root.position.addScaledVector(toP, 2.7 * dt);
+        e.root.rotation.y = Math.atan2(toP.x, toP.z);
+        if (e.rig && (e.rig.map.walk || e.rig.map.run)) playRigAnim(e.rig, e.rig.map.walk || e.rig.map.run, true);
+      } else if (dist <= 1.25) {
+        hurtPlayer();
+      }
+      if (e.hpBar) e.hpBar.lookAt(camera.position);
+    } else {
+      // NPC aliado olha suavemente para o jogador
+      const dx = playerRoot.position.x - e.root.position.x;
+      const dz = playerRoot.position.z - e.root.position.z;
+      e.root.rotation.y = Math.atan2(dx, dz);
+    }
+  }
+
+  // IA do Chefão (Perseguição + Salto com Onda de Choque)
+  if (activeBoss && !activeBoss.dead) {
+    if (activeBoss.rig) activeBoss.rig.mixer.update(dt);
+    const toP = playerRoot.position.clone().sub(activeBoss.root.position).setY(0);
+    const dist = toP.length();
+    if (dist > 2.2) {
+      toP.normalize();
+      activeBoss.root.position.addScaledVector(toP, activeBoss.speed * dt);
+      activeBoss.root.rotation.y = Math.atan2(toP.x, toP.z);
+    } else if (!activeBoss.jumping) {
+      hurtPlayer();
+    }
+
+    activeBoss.attackCd -= dt;
+    if (activeBoss.attackCd <= 0 && !activeBoss.jumping) {
+      activeBoss.jumping = true;
+      activeBoss.velY = 11.5;
+      activeBoss.attackCd = 3.8;
+    }
+    if (activeBoss.jumping) {
+      activeBoss.velY -= 24 * dt;
+      activeBoss.root.position.y += activeBoss.velY * dt;
+      if (activeBoss.root.position.y <= 0) {
+        activeBoss.root.position.y = 0;
+        activeBoss.jumping = false;
+        sfx('slam');
+        const ring = new THREE.Mesh(
+          new THREE.RingGeometry(0.8, 1.35, 28),
+          new THREE.MeshBasicMaterial({ color: 0xf97316, side: THREE.DoubleSide, transparent: true, opacity: 0.9 })
+        );
+        ring.rotation.x = -Math.PI / 2;
+        ring.position.set(activeBoss.root.position.x, 0.15, activeBoss.root.position.z);
+        scene.add(ring);
+        shockwaves.push({ mesh: ring, radius: 1.0, maxRadius: 12.5 });
+      }
+    }
+  }
+
+  // Ondas de choque do Chefão (pule para desviar!)
+  for (let i = shockwaves.length - 1; i >= 0; i--) {
+    const sw = shockwaves[i];
+    sw.radius += dt * 9.5;
+    sw.mesh.scale.setScalar(sw.radius);
+    sw.mesh.material.opacity = Math.max(0, 1 - sw.radius / sw.maxRadius);
+    const dPlayer = Math.hypot(playerRoot.position.x - sw.mesh.position.x, playerRoot.position.z - sw.mesh.position.z);
+    if (Math.abs(dPlayer - sw.radius) < 0.8 && playerRoot.position.y < 0.75) {
+      hurtPlayer();
+    }
+    if (sw.radius >= sw.maxRadius) {
+      scene.remove(sw.mesh);
+      shockwaves.splice(i, 1);
+    }
+  }
+
+  // Partículas
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const p = particles[i]; p.life -= dt; p.vel.y -= 15 * dt;
+    p.mesh.position.addScaledVector(p.vel, dt);
+    p.mesh.scale.setScalar(Math.max(0.01, p.life * 2));
+    if (p.life <= 0) { scene.remove(p.mesh); particles.splice(i, 1); }
+  }
+
+  if (playerRig) playerRig.mixer.update(dt);
+
+  // 4 Câmeras
+  const px = playerRoot.position.x, py = playerRoot.position.y, pz = playerRoot.position.z;
+  if (camMode === 2) {
+    camera.position.lerp(camDesired.set(px, py + 1.55, pz), Math.min(1, dt * 16));
+    camera.lookAt(camTarget.set(px + Math.sin(camYaw) * 5, py + 1.5 - (camPitch - 0.35) * 4, pz + Math.cos(camYaw) * 5));
+  } else {
+    const dist = camMode === 1 ? 3.3 : (camMode === 3 ? 15.0 : 6.4);
+    const pitch = camMode === 3 ? 1.05 : camPitch;
+    camTarget.set(px, py + 1.4, pz);
+    camDesired.set(
+      camTarget.x - Math.sin(camYaw) * Math.cos(pitch) * dist,
+      Math.max(0.5, camTarget.y + Math.sin(pitch) * dist),
+      camTarget.z - Math.cos(camYaw) * Math.cos(pitch) * dist
+    );
+    camera.position.lerp(camDesired, Math.min(1, dt * 10));
+    camera.lookAt(camTarget);
+  }
+
+  renderer.render(scene, camera);
+}
+
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+// Gancho para modificações geradas pela IA (se houver)
+try {
+  // pronto
+} catch (err) {
+  console.warn('Erro no mod personalizado:', err);
+}
+
+window.refreshCharacters();
+loadStage('hub');
+animate();
+</script>
+</body>
+</html>
